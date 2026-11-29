@@ -44,6 +44,23 @@ class AutocompleteViewModelTest {
     }
 
     @Test
+    fun `rapidly returning to the previous query releases loading`() = runTest(dispatcher) {
+        val item = user(id = 1, login = "kotlin")
+        repository.responses["kotlin"] = DataResult.Success(listOf(item))
+        val viewModel = viewModel()
+
+        viewModel.onQueryChange("kotlin")
+        advanceUntilIdle()
+
+        viewModel.onQueryChange("kotlinn")
+        viewModel.onQueryChange("kotlin")
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals(listOf(item), viewModel.uiState.value.results)
+    }
+
+    @Test
     fun `whitespace is trimmed before the length check`() = runTest(dispatcher) {
         val viewModel = viewModel()
 
