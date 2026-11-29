@@ -12,6 +12,7 @@ sealed interface AutocompleteError {
 internal fun DataError.toAutocompleteError(): AutocompleteError = when (this) {
     DataError.Network -> AutocompleteError.Network
     DataError.RateLimited -> AutocompleteError.RateLimited
+    is DataError.Client -> AutocompleteError.Server(code)
     is DataError.Server -> AutocompleteError.Server(code)
     DataError.Unknown -> AutocompleteError.Server(code = 0)
 }

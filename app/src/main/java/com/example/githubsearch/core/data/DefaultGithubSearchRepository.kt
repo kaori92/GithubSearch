@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import okhttp3.Headers
 import retrofit2.HttpException
 import java.io.IOException
 import javax.inject.Inject
@@ -42,7 +43,7 @@ class DefaultGithubSearchRepository @Inject constructor(
         DataResult.Failure(DataError.Network)
     } catch (e: HttpException) {
         logger.logUnexpectedFailure(query, e)
-        DataResult.Failure(e.code().toDataError())
+        DataResult.Failure(e.toDataError())
     } catch (e: SerializationException) {
         // GitHub sent something the DTOs don't model — most likely an API shape change.
         logger.logUnexpectedFailure(query, e)
@@ -55,8 +56,18 @@ class DefaultGithubSearchRepository @Inject constructor(
     }
 }
 
-private fun Int.toDataError(): DataError = when (this) {
-    // GitHub answers an exhausted search quota with 403 as often as with 429.
-    403, 429 -> DataError.RateLimited
-    else -> DataError.Server(this)
+private fun HttpException.toDataError(): DataError {
+    val code = code()
+    return when {
+        code == 429 -> DataError.RateLimited
+        code == 403 && response()?.headers()?.isRateLimited == true -> DataError.RateLimited
+        code in 400..499 -> DataError.Client(code)
+        code in 500..599 -> DataError.Server(code)
+        else -> DataError.Unknown
+    }
 }
+
+private val Headers.isRateLimited: Boolean
+    get() = get("X-RateLimit-Remaining") == "0" ||
+        get("Retry-After") != null ||
+        (get("X-RateLimit-Reset") != null && get("X-RateLimit-Remaining") == "0")

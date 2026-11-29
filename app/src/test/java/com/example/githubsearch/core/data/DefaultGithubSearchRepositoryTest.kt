@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Headers.Companion.toHeaders
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,12 +71,24 @@ class DefaultGithubSearchRepositoryTest {
     }
 
     @Test
-    fun `maps 403 and 429 to a rate limit error`() = runTest {
-        service.failWith = httpException(403)
+    fun `maps exhausted quota responses to a rate limit error`() = runTest {
+        service.failWith = httpException(403, mapOf("X-RateLimit-Remaining" to "0"))
         assertEquals(DataResult.Failure(DataError.RateLimited), repository().search("query"))
 
         service.failWith = httpException(429)
         assertEquals(DataResult.Failure(DataError.RateLimited), repository().search("query"))
+    }
+
+    @Test
+    fun `maps plain 403 and other client responses to client errors`() = runTest {
+        service.failWith = httpException(403)
+        assertEquals(DataResult.Failure(DataError.Client(403)), repository().search("query"))
+
+        service.failWith = httpException(401)
+        assertEquals(DataResult.Failure(DataError.Client(401)), repository().search("query"))
+
+        service.failWith = httpException(422)
+        assertEquals(DataResult.Failure(DataError.Client(422)), repository().search("query"))
     }
 
     @Test
@@ -180,8 +193,17 @@ class DefaultGithubSearchRepositoryTest {
         owner = RepositoryOwnerDto(login = owner, avatarUrl = "https://avatars.example/$owner"),
     )
 
-    private fun httpException(code: Int) = HttpException(
-        Response.error<Unit>(code, "".toResponseBody("application/json".toMediaType())),
+    private fun httpException(code: Int, headers: Map<String, String> = emptyMap()) = HttpException(
+        Response.error<Unit>(
+            "".toResponseBody("application/json".toMediaType()),
+            okhttp3.Response.Builder()
+                .request(okhttp3.Request.Builder().url("https://api.github.com/").build())
+                .protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(code)
+                .message("HTTP $code")
+                .headers(headers.toHeaders())
+                .build(),
+        ),
     )
 
     private class RecordingSearchFailureLogger : SearchFailureLogger {

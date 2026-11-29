@@ -8,6 +8,8 @@ sealed interface DataError {
     /** GitHub search quota exhausted (HTTP 403 with the rate-limit headers, or 429). */
     data object RateLimited : DataError
 
+    data class Client(val code: Int) : DataError
+
     data class Server(val code: Int) : DataError
 
     data object Unknown : DataError
