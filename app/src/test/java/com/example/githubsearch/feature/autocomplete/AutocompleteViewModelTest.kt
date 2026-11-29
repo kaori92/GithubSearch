@@ -113,6 +113,23 @@ class AutocompleteViewModelTest {
         }
 
     @Test
+    fun `new searchable query clears previous results during loading`() = runTest(dispatcher) {
+        val oldItem = user(id = 1, login = "kotlin")
+        repository.responses["kotlin"] = DataResult.Success(listOf(oldItem))
+        val viewModel = viewModel()
+
+        viewModel.onQueryChange("kotlin")
+        advanceUntilIdle()
+        assertEquals(listOf(oldItem), viewModel.uiState.value.results)
+
+        viewModel.onQueryChange("android")
+
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertTrue(viewModel.uiState.value.results.isEmpty())
+        assertNull(viewModel.uiState.value.error)
+    }
+
+    @Test
     fun `the third character starts the loading state before the request goes out`() =
         runTest(dispatcher) {
             val viewModel = viewModel()

@@ -120,7 +120,7 @@ private fun DataResult<List<SearchItem>>?.toOutcome(): SearchOutcome = when (thi
 private fun AutocompleteUiState.applying(outcome: SearchOutcome): AutocompleteUiState =
     when (outcome) {
         SearchOutcome.Idle -> copy(isLoading = false, results = emptyList(), error = null)
-        SearchOutcome.Loading -> copy(isLoading = true, error = null)
+        SearchOutcome.Loading -> copy(isLoading = true, results = emptyList(), error = null)
         is SearchOutcome.Success -> copy(isLoading = false, results = outcome.results, error = null)
         is SearchOutcome.Failure -> copy(isLoading = false, results = emptyList(), error = outcome.error)
     }
