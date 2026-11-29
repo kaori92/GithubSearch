@@ -7,18 +7,15 @@ import com.example.githubsearch.core.data.GithubSearchRepository
 import com.example.githubsearch.core.model.SearchItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -26,6 +23,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 internal const val DEBOUNCE_MILLIS = 300L
+
+private data class SearchRequest(val query: String, val retry: Int)
 
 @HiltViewModel
 class AutocompleteViewModel @Inject constructor(
@@ -41,16 +40,20 @@ class AutocompleteViewModel @Inject constructor(
     private val _effects = Channel<AutocompleteEffect>(Channel.BUFFERED)
     val effects: Flow<AutocompleteEffect> = _effects.receiveAsFlow()
 
-    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val searchResults: Flow<DataResult<List<SearchItem>>?> =
         combine(
-            query.map { it.trim() }.distinctUntilChanged().debounce(DEBOUNCE_MILLIS),
+            query.map { it.trim() }.distinctUntilChanged(),
             retries,
-        ) { trimmed, _ -> trimmed }
-            .flatMapLatest { trimmed ->
-                // null stands for "below the threshold": idle, and no request goes out.
-                if (!isSearchable(trimmed)) flowOf(null)
-                else flow { emit(repository.search(trimmed)) }
+        ) { trimmed, retry -> SearchRequest(trimmed, retry) }
+            .mapLatest { request ->
+                // mapLatest cancels this entire transformation immediately on a new query or retry.
+                if (!isSearchable(request.query)) {
+                    null
+                } else {
+                    delay(DEBOUNCE_MILLIS)
+                    repository.search(request.query)
+                }
             }
 
     init {
@@ -62,11 +65,20 @@ class AutocompleteViewModel @Inject constructor(
     }
 
     fun onQueryChange(value: String) {
+        val normalized = value.trim()
+        val previousNormalized = query.value.trim()
+        val normalizedChanged = normalized != previousNormalized
+
         query.value = value
-        // Loading starts the moment the query is long enough, so the debounce window reads as
-        // "searching" rather than briefly as "no results".
-        val outcome = if (isSearchable(value)) SearchOutcome.Loading else SearchOutcome.Idle
-        _uiState.update { it.copy(query = value).applying(outcome) }
+
+        _uiState.update { state ->
+            val updated = state.copy(query = value)
+            when {
+                !isSearchable(normalized) -> updated.applying(SearchOutcome.Idle)
+                normalizedChanged -> updated.applying(SearchOutcome.Loading)
+                else -> updated
+            }
+        }
     }
 
     fun onRetry() {

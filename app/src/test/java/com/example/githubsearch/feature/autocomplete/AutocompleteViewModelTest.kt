@@ -6,6 +6,7 @@ import com.example.githubsearch.core.data.DataResult
 import com.example.githubsearch.core.model.SearchItem
 import com.example.githubsearch.testing.FakeGithubSearchRepository
 import com.example.githubsearch.testing.MainDispatcherRule
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -16,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AutocompleteViewModelTest {
 
     // One dispatcher instance for both the rule and runTest: two schedulers would make
@@ -105,6 +107,24 @@ class AutocompleteViewModelTest {
             assertTrue(viewModel.uiState.value.isLoading)
             assertTrue(repository.queries.isEmpty())
         }
+
+    @Test
+    fun `trailing whitespace on a completed search preserves the completed state`() = runTest(dispatcher) {
+        val item = user(id = 1, login = "kotlin")
+        repository.responses["kotlin"] = DataResult.Success(listOf(item))
+        val viewModel = viewModel()
+
+        viewModel.onQueryChange("kotlin")
+        advanceUntilIdle()
+
+        viewModel.onQueryChange("kotlin ")
+        advanceUntilIdle()
+
+        assertEquals(listOf(item), viewModel.uiState.value.results)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertEquals("kotlin ", viewModel.uiState.value.query)
+        assertEquals(listOf("kotlin"), repository.queries)
+    }
 
     @Test
     fun `a successful search exposes results and stops loading`() = runTest(dispatcher) {
