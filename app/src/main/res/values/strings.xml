@@ -14,5 +14,6 @@
     <string name="autocomplete_retry">Retry</string>
     <string name="autocomplete_type_user">User</string>
     <string name="autocomplete_type_repository">Repository</string>
+    <string name="autocomplete_open_url_error">Cannot open this link.</string>
     <string name="autocomplete_avatar_of">Avatar of %1$s</string>
 </resources>

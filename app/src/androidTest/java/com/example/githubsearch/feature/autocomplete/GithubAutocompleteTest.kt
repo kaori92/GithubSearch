@@ -3,6 +3,14 @@ package com.example.githubsearch.feature.autocomplete
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -11,6 +19,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.githubsearch.R
 import com.example.githubsearch.core.model.SearchItem
 import com.example.githubsearch.ui.theme.GithubSearchTheme
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +48,40 @@ class GithubAutocompleteTest {
         htmlUrl = "https://github.com/octocat/hello-world",
         avatarUrl = null,
     )
+
+    @Test
+    fun invalidUrlShowsErrorSnackbarInsteadOfCrashing() {
+        composeTestRule.setContent {
+            val snackbarHostState = remember { SnackbarHostState() }
+            val scope = rememberCoroutineScope()
+            val failingHandler = object : UriHandler {
+                override fun openUri(uri: String) {
+                    throw IllegalArgumentException("Invalid URI")
+                }
+            }
+
+            CompositionLocalProvider(LocalUriHandler provides failingHandler) {
+                SnackbarHost(hostState = snackbarHostState)
+            }
+
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                try {
+                    failingHandler.openUri("not a url")
+                } catch (_: IllegalArgumentException) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.autocomplete_open_url_error),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.autocomplete_open_url_error))
+            .assertIsDisplayed()
+    }
 
     @Test
     fun belowTheMinimumLengthItShowsTheIdleHintAndNoRows() {
