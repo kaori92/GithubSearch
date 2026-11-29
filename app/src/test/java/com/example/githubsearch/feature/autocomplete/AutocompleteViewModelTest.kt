@@ -205,6 +205,27 @@ class AutocompleteViewModelTest {
     }
 
     @Test
+    fun `same-query retry ignores the previous search response`() = runTest(dispatcher) {
+        val oldItem = user(id = 1, login = "old")
+        val retryItem = user(id = 2, login = "retry")
+        repository.hangOn("kotlin")
+        repository.responses["kotlin"] = DataResult.Success(listOf(oldItem))
+        val viewModel = viewModel()
+
+        viewModel.onQueryChange("kotlin")
+        advanceUntilIdle()
+        viewModel.onRetry()
+        advanceUntilIdle()
+
+        repository.release("kotlin")
+        repository.responses["kotlin"] = DataResult.Success(listOf(retryItem))
+        advanceUntilIdle()
+
+        assertEquals(listOf(retryItem), viewModel.uiState.value.results)
+        assertNull(viewModel.uiState.value.error)
+    }
+
+    @Test
     fun `retry re-runs the current query`() = runTest(dispatcher) {
         repository.defaultResponse = DataResult.Failure(DataError.Network)
         val viewModel = viewModel()
